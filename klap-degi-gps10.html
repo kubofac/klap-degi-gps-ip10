@@ -200,42 +200,51 @@ async function connectToBle(device) {
         const server = await device.gatt.connect();
         const service = await server.getPrimaryService(SERVICE_UUID);
         const char = await service.getCharacteristic(PULSE_UUID);
-        btn.classList.add('active'); btn.style.background = "var(--hrc-blue)"; btn.textContent = "BLE FIXED";
-// BLE受信イベント：characteristicvaluechanged の中身
-char.addEventListener('characteristicvaluechanged', (e) => {
-    const d = e.target.value; 
-    const now = Date.now();
-    lastDataTimestamp = now;
 
-    // ESP32のパケット長（13バイト）を確認
-    if (d.byteLength >= 13) {
-        // --- 1. データの抽出 ---
-        lat = d.getInt32(0, true) / 10000000; 
-        lon = d.getInt32(4, true) / 10000000;
-        currentSpeedKmh = d.getUint16(8, true);
-        currentTemp = d.getUint8(10);
-        const hz = d.getUint16(11, true);
-        currentRPM = (hz * 60) / (pulsePerRev || 1);
+        // BLE接続完了時点ではオレンジ（位置データ待ち）
+        btn.classList.add('active');
+        btn.style.background = "var(--hrc-orange)";
+        btn.style.color = "#fff";
+        btn.textContent = "BLE NO GPS";
 
-        // --- 2. 画面表示の更新（ここを関数の外に出しました） ---
-        // これにより、座標が0であっても、タイマー停止中でも、常に画面が動きます
-        document.getElementById('debug_lat').textContent = lat.toFixed(6);
-        document.getElementById('debug_lon').textContent = lon.toFixed(6);
-        document.getElementById('speed_val').textContent = Math.round(currentSpeedKmh);
-        document.getElementById('temp_val').textContent = currentTemp;
-        document.getElementById('rpm_val').textContent = Math.floor(currentRPM);
+        char.addEventListener('characteristicvaluechanged', (e) => {
+            const d = e.target.value; 
+            const now = Date.now();
+            lastDataTimestamp = now;
 
-        // --- 3. ロジック処理の呼び出し ---
-        // 座標が有効な場合のみ、ラップ判定などの計算を行います
-        handlePositionUpdate(lat, lon, now);
+            if (d.byteLength >= 13) {
+                lat = d.getInt32(0, true) / 10000000; 
+                lon = d.getInt32(4, true) / 10000000;
+                currentSpeedKmh = d.getUint16(8, true);
+                currentTemp = d.getUint8(10);
+                const hz = d.getUint16(11, true);
+                currentRPM = (hz * 60) / (pulsePerRev || 1);
 
-        // デバッグ用パケットカウンター
-        const pktSpan = document.getElementById('debug_pkt');
-        if (pktSpan) {
-            pktSpan.textContent = parseInt(pktSpan.textContent || 0) + 1;
-        }
-    }
-});
+                // 位置データの有無でボタン色を切替（0,0以外なら赤、0,0ならオレンジ）
+                if (lat !== 0 || lon !== 0) {
+                    btn.style.background = "var(--hrc-red)";
+                    btn.style.color = "#fff";
+                    btn.textContent = "BLE GPS OK";
+                } else {
+                    btn.style.background = "var(--hrc-orange)";
+                    btn.style.color = "#fff";
+                    btn.textContent = "BLE NO GPS";
+                }
+
+                document.getElementById('debug_lat').textContent = lat.toFixed(6);
+                document.getElementById('debug_lon').textContent = lon.toFixed(6);
+                document.getElementById('speed_val').textContent = Math.round(currentSpeedKmh);
+                document.getElementById('temp_val').textContent = currentTemp;
+                document.getElementById('rpm_val').textContent = Math.floor(currentRPM);
+
+                handlePositionUpdate(lat, lon, now);
+
+                const pktSpan = document.getElementById('debug_pkt');
+                if (pktSpan) {
+                    pktSpan.textContent = parseInt(pktSpan.textContent || 0, 10) + 1;
+                }
+            }
+        });
         await char.startNotifications();
     } catch (e) { btn.textContent = "RETRYING..."; setTimeout(() => connectToBle(device), 3000); }
 }
