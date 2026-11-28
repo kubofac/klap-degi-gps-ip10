@@ -210,8 +210,8 @@ char.addEventListener('characteristicvaluechanged', (e) => {
     // ESP32のパケット長（13バイト）を確認
     if (d.byteLength >= 13) {
         // --- 1. データの抽出 ---
-        lat = d.getInt32(0, true) / 1000000; 
-        lon = d.getInt32(4, true) / 1000000;
+        lat = d.getInt32(0, true) / 10000000; 
+        lon = d.getInt32(4, true) / 10000000;
         currentSpeedKmh = d.getUint16(8, true);
         currentTemp = d.getUint8(10);
         const hz = d.getUint16(11, true);
