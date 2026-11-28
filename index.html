@@ -1,9 +1,10 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+    <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KLAP GPS IP10 Ver2.0</title>
+    <title>KLAP USB iphone Ver3.1</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
     <link rel="manifest" href="/manifest.json">  
     <style>
@@ -32,10 +33,35 @@
         
         .target-selector { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; background: #f8f9fa; padding: 10px; border-radius: 5px; border: 1px solid #ddd; }
         .target-selector label { display: flex; align-items: center; gap: 5px; cursor: pointer; margin-bottom: 0; font-size: 13px; }
+
+        /* パスワード認証画面のスタイル */
+        #authOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.85); z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .auth-box {
+            background: white; padding: 30px; border-radius: 8px; width: 90%; max-width: 350px; text-align: center;
+        }
+        .auth-box h3 { margin-top: 0; color: #333; }
+        .auth-box input { width: 100%; padding: 12px; margin-bottom: 15px; font-size: 16px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        .auth-box button { width: 100%; padding: 12px; background: #2196F3; color: white; border: none; border-radius: 4px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        .auth-error { color: #d9534f; font-size: 13px; margin-top: 10px; display: none; }
     </style>
 </head>
 <body>
-    <h2 style="text-align:center;">KLAP GPS IP10 Ver2.0</h2>
+    <!-- パスワード認証オーバーレイ -->
+    <div id="authOverlay" style="display: none;">
+        <div class="auth-box">
+            <h3>パスワードを入力</h3>
+            <p style="font-size: 13px; color: #666; margin-bottom: 15px;">このツールを開くにはパスワードが必要です。</p>
+            <input type="password" id="passInput" placeholder="パスワード">
+            <button id="authBtn">認証する</button>
+            <div id="authError" class="auth-error">パスワードが違います。</div>
+        </div>
+    </div>
+    
+    <h2 style="text-align:center;">KLAP USB iphone Ver3.1</h2>
     <p id="instructionMessage">現在地を取得中...</p>
 
     <div id="map-container">
@@ -62,13 +88,15 @@
         <button class="btn-decide" id="btnDecide">選択中のラインを保存</button>
         <button id="btnClearLine" style="background-color: #777;">選択中のラインを解除</button>
         <button id="clearAllLines" style="background-color: #f0ad4e; color: #fff;">全ライン座標をクリア</button>
-        <button class="nav-button" onclick="location.href='klap-degi-gps10.html'">ラップタイマー画面へ移動</button>
+        <button class="nav-button" onclick="location.href='klap-degi-ip10x.html'">ラップタイマー画面（黒）へ移動</button>
+        <button class="nav-button" onclick="location.href='klap-degi-ip10xw.html'">ラップタイマー画面（白）へ移動</button>
     </div>
 
     <div class="control-group">
         <label>サーキットプリセット読込:</label>
         <select id="circuitSelect" onchange="toggleDeleteButton()"><option value="">-- 選択してください --</option></select>
         
+        <!-- サーキット追加用UI -->
         <div style="margin-top: 5px; margin-bottom: 15px; padding: 12px; background: #eef7ff; border: 1px solid #bce0ff; border-radius: 8px;">
             <label style="font-weight: bold; font-size: 14px; color: #1565C0; display: block; margin-bottom: 5px;">現在のラインを新サーキットとして追加</label>
             <div style="display: flex; gap: 8px;">
@@ -79,37 +107,36 @@
 
         <button id="saveCircuitButton">サーキット情報を反映</button>
         
+        <!-- カスタムサーキット削除ボタン -->
         <button id="deleteCircuitButton" onclick="deleteSelectedCustomCircuit()" style="background-color: #d9534f; display: none; margin-top: 5px;">選択中のカスタムサーキットを削除</button>
         
         <div id="selectedCircuitDisplay" class="result-text">未選択</div>
     </div>
 
+    <!-- パルス数・クールダウン設定 -->
     <div class="control-group">
         <label>点火パルス数 (1回転あたり):</label>
         <select id="pulseSelect">
-            <option value="0.5">0.5</option><option value="1" selected>1</option>
-            <option value="2">2</option><option value="3">3</option><option value="4">4</option>
+            <option value="0.5">0.5</option>
+            <option value="1" selected>1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
         </select>
         <button id="savePulseButton">パルス数を保存</button>
-        <div id="setPulse" class="result-text">設定なし</div>
-    </div>
+        <div id="setPulse" class="result-text">現在: 1 パルス/回転</div>
 
-    <div class="control-group">
-        <label>計測閾値(判定幅):</label>
-        <select id="thresholdSelect">
-            <script>for(let i=5; i<=50; i+=5) document.write(`<option value="${i}" ${i==20?'selected':''}>${i}m</option>`);</script>
-        </select>
-        <button id="saveThresholdButton">閾値を保存</button>
-        <div id="setThreshold" class="result-text">設定なし</div>
-        
-        <label style="margin-top:10px;">重複防止クールダウン(ms):</label>
+        <label style="margin-top: 10px;">重複防止クールダウン:</label>
         <select id="lapCoolDownSelect">
-            <option value="1000">1秒</option><option value="5000">5秒</option>
-            <option value="10000">10秒</option><option value="20000">20秒</option>
-            <option value="30000" selected>30秒</option>
+            <option value="1000">1秒</option>
+            <option value="5000">5秒</option>
+            <option value="10000">10秒</option>
+            <option value="15000" selected>15秒</option>
+            <option value="20000">20秒</option>
+            <option value="30000">30秒</option>
         </select>
         <button id="saveLapCoolDownButton">クールダウンを保存</button>
-        <div id="setLapCoolDown" class="result-text">設定なし</div>
+        <div id="setLapCoolDown" class="result-text">現在: 15秒</div>
     </div>
 
     <div class="control-group" style="background: #fff0f0;">
@@ -120,13 +147,46 @@
     <script src="circuit_data.js"></script>
 
     <script>
+        // パスワード設定（"klap2026" をBase64エンコードしたもの）
+        const TARGET_TOKEN = "a2xhcDIwMjY="; // "klap2026" のBase64
+
+        function checkPassword() {
+            const inputVal = document.getElementById('passInput').value.trim();
+            const inputToken = btoa(unescape(encodeURIComponent(inputVal)));
+
+            if (inputToken === TARGET_TOKEN) {
+                document.getElementById('authOverlay').style.display = 'none';
+                localStorage.setItem('klap_auth_v1', TARGET_TOKEN);
+            } else {
+                document.getElementById('authError').style.display = 'block';
+            }
+        }
+
+        (function() {
+            const overlay = document.getElementById('authOverlay');
+            if (localStorage.getItem('klap_auth_v1') === TARGET_TOKEN) {
+                overlay.style.display = 'none';
+            } else {
+                overlay.style.display = 'flex';
+            }
+
+            document.getElementById('authBtn').onclick = checkPassword;
+            document.getElementById('passInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') checkPassword();
+            });
+        })();
+
         let map, startMarker, endMarker, currentCircle;
         let p1Temp = null, p2Temp = null;
         let activeLines = { startLine: null, s1Line: null, s2Line: null, s3Line: null };
 
         function initMap() {
             map = L.map('mapid').setView([35.68, 139.76], 15);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+            
+            L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg', {
+                maxZoom: 18,
+                attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>'
+            }).addTo(map);
 
             navigator.geolocation.getCurrentPosition(pos => {
                 const latlng = [pos.coords.latitude, pos.coords.longitude];
@@ -134,6 +194,13 @@
                 map.setView(latlng, 17);
                 document.getElementById('instructionMessage').textContent = "編集するラインを選び、P1/P2を配置してください。";
             }, null, { enableHighAccuracy: true });
+        }
+
+        function clearTempMarkers() {
+            p1Temp = null;
+            p2Temp = null;
+            if (startMarker) { map.removeLayer(startMarker); startMarker = null; }
+            if (endMarker) { map.removeLayer(endMarker); endMarker = null; }
         }
 
         function placeMarker(type) {
@@ -177,6 +244,13 @@
             });
         }
 
+        document.querySelectorAll('input[name="targetLine"]').forEach(radio => {
+            radio.addEventListener('change', () => {
+                clearTempMarkers();
+                drawSavedLines();
+            });
+        });
+
         document.getElementById('btnDecide').onclick = () => {
             if (!p1Temp || !p2Temp) { alert("P1とP2の両方を設置してください。"); return; }
             const target = document.querySelector('input[name="targetLine"]:checked').value;
@@ -185,9 +259,7 @@
             localStorage.setItem(target + 'P2Lat', p2Temp.lat);
             localStorage.setItem(target + 'P2Lon', p2Temp.lng);
             alert(target + " を保存しました。");
-            p1Temp = null; p2Temp = null;
-            if(startMarker) map.removeLayer(startMarker);
-            if(endMarker) map.removeLayer(endMarker);
+            clearTempMarkers();
             drawSavedLines();
             displayStatus();
         };
@@ -200,6 +272,7 @@
                 localStorage.removeItem(target + 'P2Lat');
                 localStorage.removeItem(target + 'P2Lon');
                 if (activeLines[target]) map.removeLayer(activeLines[target]);
+                clearTempMarkers();
                 displayStatus();
             }
         };
@@ -211,21 +284,18 @@
         }
 
         document.getElementById('savePulseButton').onclick = () => {
-            localStorage.setItem('pl1', document.getElementById('pulseSelect').value);
-            document.getElementById('setPulse').textContent = localStorage.getItem('pl1') + " パルス/回転";
-            alert("保存完了");
-        };
-
-        document.getElementById('saveThresholdButton').onclick = () => {
-            localStorage.setItem('thresh', document.getElementById('thresholdSelect').value);
-            document.getElementById('setThreshold').textContent = localStorage.getItem('thresh') + "m";
-            alert("保存完了");
+            const val = document.getElementById('pulseSelect').value;
+            localStorage.setItem('pl1', val);
+            document.getElementById('setPulse').textContent = "現在: " + val + " パルス/回転";
+            alert("パルス数を保存しました（" + val + "）");
         };
 
         document.getElementById('saveLapCoolDownButton').onclick = () => {
-            localStorage.setItem('cooldown', document.getElementById('lapCoolDownSelect').value);
-            document.getElementById('setLapCoolDown').textContent = (localStorage.getItem('cooldown')/1000) + "秒";
-            alert("保存完了");
+            const msVal = document.getElementById('lapCoolDownSelect').value;
+            localStorage.setItem('lapCoolDownTime', msVal);
+            localStorage.setItem('cooldown', msVal);
+            document.getElementById('setLapCoolDown').textContent = "現在: " + (parseInt(msVal, 10) / 1000) + "秒";
+            alert("クールダウンを保存しました（" + (parseInt(msVal, 10) / 1000) + "秒）");
         };
 
         document.getElementById('btnP1').onclick = () => placeMarker('p1');
@@ -245,16 +315,9 @@
                     o.textContent = circuitData[key].name; 
                     select.appendChild(o);
                 });
-            } else {
-                let presets = [ {id:"0", name:"白糸S"}, {id:"1", name:"富士C"}, {id:"2", name:"つま恋"}, {id:"3", name:"中井C"} ];
-                presets.forEach(p => {
-                    let o = document.createElement('option');
-                    o.value = p.id; o.textContent = p.name; select.appendChild(o);
-                });
             }
 
             const customList = JSON.parse(localStorage.getItem('customCircuitList')) || [];
-            
             customList.forEach(circuit => {
                 const opt = document.createElement('option');
                 opt.value = circuit.id;                 
@@ -404,7 +467,7 @@
         }
 
         document.getElementById('clearAllLines').onclick = () => {
-            if(confirm("現在保存されている全てのライン（ST, S1, S2, S3）を削除しますか？パルス数やUSB設定は保持されます。")) {
+            if(confirm("現在保存されている全てのライン（ST, S1, S2, S3）を削除しますか？")) {
                 ['startLine', 's1Line', 's2Line', 's3Line'].forEach(t => {
                     localStorage.removeItem(t + 'P1Lat');
                     localStorage.removeItem(t + 'P1Lon');
@@ -415,8 +478,9 @@
                         activeLines[t] = null;
                     }
                 });
+                clearTempMarkers();
                 displayStatus();
-                alert("全てのラインをクリアしました。");
+                alert("すべてのラインをクリアしました。");
             }
         };
 
@@ -425,11 +489,16 @@
             updateCircuitSelectMenu(); 
             drawSavedLines();
             displayStatus();
-            document.getElementById('setPulse').textContent = (localStorage.getItem('pl1') || "1") + " パルス/回転";
-            document.getElementById('setThreshold').textContent = (localStorage.getItem('thresh') || "20") + "m";
-            document.getElementById('setLapCoolDown').textContent = ((localStorage.getItem('cooldown') || "30000")/1000) + "秒";
+
+            const savedPulse = localStorage.getItem('pl1') || "1";
+            document.getElementById('pulseSelect').value = savedPulse;
+            document.getElementById('setPulse').textContent = "現在: " + savedPulse + " パルス/回転";
+
+            const savedCd = localStorage.getItem('lapCoolDownTime') || localStorage.getItem('cooldown') || "15000";
+            document.getElementById('lapCoolDownSelect').value = savedCd;
+            document.getElementById('setLapCoolDown').textContent = "現在: " + (parseInt(savedCd, 10) / 1000) + "秒";
         };
-         
+        
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./service-worker.js')
