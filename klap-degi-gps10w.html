@@ -195,13 +195,7 @@ async function connectToBle(device) {
         const server = await device.gatt.connect();
         const service = await server.getPrimaryService(SERVICE_UUID);
         const char = await service.getCharacteristic(PULSE_UUID);
-
-        // BLE接続完了時点ではオレンジ（位置データ待ち）
-        btn.classList.add('active');
-        btn.style.background = "var(--hrc-orange)";
-        btn.style.color = "#fff";
-        btn.textContent = "BLE NO GPS";
-
+        btn.classList.add('active'); btn.style.background = "var(--hrc-orange)"; btn.style.color = "#fff"; btn.textContent = "BLE NO GPS";
         char.addEventListener('characteristicvaluechanged', (e) => {
             const d = e.target.value; 
             const now = Date.now();
@@ -215,7 +209,6 @@ async function connectToBle(device) {
                 const hz = d.getUint16(11, true);
                 currentRPM = (hz * 60) / (pulsePerRev || 1);
 
-                // 位置データの有無でボタン色を切替（0,0以外なら赤、0,0ならオレンジ）
                 if (lat !== 0 || lon !== 0) {
                     btn.style.background = "var(--hrc-red)";
                     btn.style.color = "#fff";
@@ -288,8 +281,11 @@ async function toggleInternalGps() {
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
 
-document.getElementById('gpxBtn').onclick = () => {
-    if (gpsPoints.length === 0) return;
+document.getElementById('gpxBtn').onclick = async function() {
+    if (gpsPoints.length === 0) {
+        alert("保存するGPSデータがありません");
+        return;
+    }
 
     const getL = (k) => {
         const p1Lat = localStorage.getItem(k + 'P1Lat');
@@ -304,15 +300,15 @@ document.getElementById('gpxBtn').onclick = () => {
     let gpx = `<?xml version="1.0" encoding="UTF-8"?>\n`;
     gpx += `<gpx version="1.1" creator="KLAP_DEGI" xmlns="http://www.topografix.com/GPX/1/1">\n`;
     gpx += `  <metadata>\n    <desc>LINE_DATA[${lineData}]</desc>\n  </metadata>\n`;
-    gpx += `  <trk>\n    <name>Log_${new Date().toLocaleString()}</name>\n    <trkseg>`;
+    gpx += `  <trk>\n    <name>Log_${new Date().getTime()}</name>\n    <trkseg>`;
 
     gpsPoints.forEach(p => {
         const timeISO = new Date(p.time).toISOString();
-        const speedMS = (p.speed / 3.6).toFixed(2); 
+        const speedMS = (p.speed / 3.6).toFixed(2);
 
         gpx += `\n      <trkpt lat="${p.lat}" lon="${p.lon}">`;
         gpx += `<time>${timeISO}</time>`;
-        gpx += `<speed>${speedMS}</speed>`; 
+        gpx += `<speed>${speedMS}</speed>`;
         gpx += `<extensions>`;
         gpx += `<rpm>${Math.round(p.rpm)}</rpm>`;
         gpx += `<speed>${speedMS}</speed>`;
@@ -324,23 +320,37 @@ document.getElementById('gpxBtn').onclick = () => {
 
     gpx += `\n    </trkseg>\n  </trk>\n</gpx>`;
 
-    showCopyOverlay(gpx);
+    const filename = `klap_${new Date().getTime()}.gpx`;
+    const blob = new Blob([gpx], { type: 'application/gpx+xml' });
+    const file = new File([blob], filename, { type: 'application/gpx+xml' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+            await navigator.share({
+                files: [file],
+                title: 'KLAP GPX Data',
+                text: '走行ログ（セクター情報込）'
+            });
+        } catch (err) {
+            if (err.name !== 'AbortError') {
+                console.error('Share failed:', err);
+                downloadFallback(blob, filename);
+            }
+        }
+    } else {
+        downloadFallback(blob, filename);
+    }
 };
 
-function showCopyOverlay(gpx) {
-    const ov = document.createElement('div');
-    ov.style = "position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.96); z-index:9999; display:flex; justify-content:center; align-items:center; padding:20px; box-sizing:border-box;";
-    ov.innerHTML = `<div style="background:#ffffff; width:100%; max-width:500px; border:2px solid var(--hrc-red); border-radius:15px; padding:25px; display:flex; flex-direction:column; color:#000; text-align:center; box-shadow:0 8px 24px rgba(0,0,0,0.2);">
-        <h2 style="color:var(--hrc-red);">GPX READY</h2>
-        <textarea id="copyTag" readonly style="width:100%; height:100px; background:#f5f5f5; color:#000; border:1px solid #ccc; font-size:11px; margin-bottom:20px;">${gpx}</textarea>
-        <button id="finalCopyBtn" style="height:60px; background:var(--hrc-red); color:#fff; font-size:20px; font-weight:bold; border-radius:12px;">TAP TO COPY</button>
-        <button onclick="this.parentElement.parentElement.remove()" style="margin-top:20px; background:none; color:#444; border:none; text-decoration:underline;">CLOSE</button>
-    </div>`;
-    document.body.appendChild(ov);
-    document.getElementById('finalCopyBtn').onclick = () => {
-        const area = document.getElementById('copyTag'); area.select(); document.execCommand('copy');
-        document.getElementById('finalCopyBtn').textContent = "COPIED!"; document.getElementById('finalCopyBtn').style.background = "#008000";
-    };
+function downloadFallback(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function getIntersection(p1, p2, line) {
