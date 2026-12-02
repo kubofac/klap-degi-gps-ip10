@@ -289,40 +289,57 @@ document.getElementById('gpxBtn').onclick = async function() {
 
     const getL = (k) => {
         const p1Lat = localStorage.getItem(k + 'P1Lat');
-        const p1Lon = localStorage.getItem(k + 'P1Lon');
-        const p2Lat = localStorage.getItem(k + 'P2Lat');
-        const p2Lon = localStorage.getItem(k + 'P2Lon');
-        return p1Lat ? `${p1Lat},${p1Lon},${p2Lat},${p2Lon}` : "";
+        if (!p1Lat) return "";
+        return `${p1Lat},${localStorage.getItem(k + 'P1Lon')},${localStorage.getItem(k + 'P2Lat')},${localStorage.getItem(k + 'P2Lon')}`;
     };
-
     const lineData = `SL:${getL('startLine')}|S1:${getL('s1Line')}|S2:${getL('s2Line')}|S3:${getL('s3Line')}`;
+    const now = new Date();
 
-    let gpx = `<?xml version="1.0" encoding="UTF-8"?>\n`;
-gpx += `<gpx version="1.1" creator="KLAP_DEGI" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">\n`;
-    gpx += `  <metadata>\n    <desc>LINE_DATA[${lineData}]</desc>\n  </metadata>\n`;
-    gpx += `  <trk>\n    <name>Log_${new Date().getTime()}</name>\n    <trkseg>`;
+    let gpx = `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="KLAP_DEGI"
+  xmlns="http://www.topografix.com/GPX/1/1"
+  xmlns:v1="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+  <metadata>
+    <time>${now.toISOString()}</time>
+    <desc>LINE_DATA[${lineData}]</desc>
+  </metadata>
+  <trk>
+    <name>RaceLog_${now.toISOString()}</name>
+    <trkseg>`;
 
     gpsPoints.forEach(p => {
-        const timeISO = new Date(p.time).toISOString();
-        const speedMS = (p.speed / 3.6).toFixed(2);
+        const lat = Number(p.lat);
+        const lon = Number(p.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
 
-        gpx += `\n      <trkpt lat="${p.lat}" lon="${p.lon}">`;
-        gpx += `<time>${timeISO}</time>`;
-        gpx += `<speed>${speedMS}</speed>`;
-        gpx += `<extensions>`;
-        gpx += `<rpm>${Math.round(p.rpm)}</rpm>`;
-        gpx += `<speed>${speedMS}</speed>`;
-        gpx += `<temp>${p.temp}</temp>`;
-        gpx += `<gpxtpx:TrackPointExtension><gpxtpx:hr>${Math.round(p.rpm)}</gpxtpx:hr></gpxtpx:TrackPointExtension>`;
-        gpx += `</extensions>`;
-        gpx += `</trkpt>`;
+        const ptTime = Number.isFinite(Number(p.time)) ? Number(p.time) : now.getTime();
+        const timeISO = new Date(ptTime).toISOString();
+        const speedKmh = Number.isFinite(Number(p.speed)) ? Number(p.speed) : 0;
+        const speedMS = (speedKmh / 3.6).toFixed(2);
+        const rpmVal = Math.max(0, Math.round(Number(p.rpm) || 0));
+        const tempTag = (p.temp !== null && p.temp !== undefined) ? `<temp>${Math.round(Number(p.temp) || 0)}</temp>` : "";
+
+        gpx += `
+      <trkpt lat="${lat}" lon="${lon}">
+        <time>${timeISO}</time>
+        <speed>${speedMS}</speed>
+        <extensions>
+          ${tempTag}
+          <v1:TrackPointExtension>
+            <v1:cad>${rpmVal}</v1:cad>
+          </v1:TrackPointExtension>
+        </extensions>
+      </trkpt>`;
     });
 
-    gpx += `\n    </trkseg>\n  </trk>\n</gpx>`;
+    gpx += `
+    </trkseg>
+  </trk>
+</gpx>`;
 
-    const filename = `klap_${new Date().getTime()}.gpx`;
+    const fileName = `RaceLog_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.gpx`;
     const blob = new Blob([gpx], { type: 'application/gpx+xml' });
-    const file = new File([blob], filename, { type: 'application/gpx+xml' });
+    const file = new File([blob], fileName, { type: 'application/gpx+xml' });
 
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
@@ -334,11 +351,11 @@ gpx += `<gpx version="1.1" creator="KLAP_DEGI" xmlns="http://www.topografix.com/
         } catch (err) {
             if (err.name !== 'AbortError') {
                 console.error('Share failed:', err);
-                downloadFallback(blob, filename);
+                downloadFallback(blob, fileName);
             }
         }
     } else {
-        downloadFallback(blob, filename);
+        downloadFallback(blob, fileName);
     }
 };
 
