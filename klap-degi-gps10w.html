@@ -281,11 +281,8 @@ async function toggleInternalGps() {
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
 
-document.getElementById('gpxBtn').onclick = async function() {
-    if (gpsPoints.length === 0) {
-        alert("保存するGPSデータがありません");
-        return;
-    }
+document.getElementById('gpxBtn').onclick = () => {
+    if (gpsPoints.length === 0) return;
 
     const getL = (k) => {
         const p1Lat = localStorage.getItem(k + 'P1Lat');
@@ -317,7 +314,7 @@ document.getElementById('gpxBtn').onclick = async function() {
         const speedKmh = Number.isFinite(Number(p.speed)) ? Number(p.speed) : 0;
         const speedMS = (speedKmh / 3.6).toFixed(2);
         const rpmVal = Math.max(0, Math.round(Number(p.rpm) || 0));
-        const tempTag = (p.temp !== null && p.temp !== undefined) ? `<temp>${Math.round(Number(p.temp) || 0)}</temp>` : "";
+        const tempTag = (p.temp !== null && p.temp !== undefined) ? `<temp>${p.temp}</temp>` : "";
 
         gpx += `
       <trkpt lat="${lat}" lon="${lon}">
@@ -337,28 +334,18 @@ document.getElementById('gpxBtn').onclick = async function() {
   </trk>
 </gpx>`;
 
-    const fileName = `RaceLog_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.gpx`;
     const blob = new Blob([gpx], { type: 'application/gpx+xml' });
-    const file = new File([blob], fileName, { type: 'application/gpx+xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const fileName = `RaceLog_${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}.gpx`;
 
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-            await navigator.share({
-                files: [file],
-                title: 'KLAP GPX Data',
-                text: '走行ログ（セクター情報込）'
-            });
-        } catch (err) {
-            if (err.name !== 'AbortError') {
-                console.error('Share failed:', err);
-                downloadFallback(blob, fileName);
-            }
-        }
-    } else {
-        downloadFallback(blob, fileName);
-    }
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
-
 function downloadFallback(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
