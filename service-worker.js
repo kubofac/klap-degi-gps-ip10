@@ -1,9 +1,10 @@
-const CACHE_NAME = 'KLAP GPS IP';
+const CACHE_NAME = 'KLAP GPS IP ver2.0';
 const urlsToCache = [
   '/',
   '/index.html',
   '/klap-degi-gps10.html',
   '/klap-degi-gps10w.html',
+  '/ip10_usbw.html',
   '/manifest.json',
   '/service-worker.js',
   '/192.png',
